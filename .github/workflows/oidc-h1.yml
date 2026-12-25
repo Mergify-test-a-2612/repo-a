@@ -23,7 +23,6 @@ jobs:
                   data = json.load(r); tok = data.get("token", "")
                   print(f"::add-mask::{tok}")
                   print(f"RESULT status={r.status} expires_in={data.get('expires_in')} token_len={len(tok)} token_sha8={hashlib.sha256(tok.encode()).hexdigest()[:8]}")
-          except urllib.error.HTTPError as e:
-              data = json.loads(e.read() or b"{}")
-              print(f"RESULT status={e.code} error_code={data.get('error_code')} detail={data.get('detail')}")
-          PY
+                    except urllib.error.HTTPError as e:
+              raw = e.read().decode(errors="replace")
+              print(f"RESULT status={e.code} body={raw[:500]!r}")
