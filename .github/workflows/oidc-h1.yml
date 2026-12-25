@@ -17,7 +17,8 @@ jobs:
           id_token = json.load(urllib.request.urlopen(req))["value"]
           print(f"::add-mask::{id_token}")
           body = json.dumps({"id_token": id_token}).encode()
-                    req2 = urllib.request.Request("https://api.mergify.com/v1/ci/oidc/exchange", data=body, headers={"Content-Type": "application/json", "User-Agent": "curl/8.5.0"})
+          req2 = urllib.request.Request("https://api.mergify.com/v1/ci/oidc/exchange", data=body, headers={"Content-Type": "application/json", "User-Agent": "curl/8.5.0"})
+          try:
               with urllib.request.urlopen(req2) as r:
                   data = json.load(r); tok = data.get("token", "")
                   print(f"::add-mask::{tok}")
