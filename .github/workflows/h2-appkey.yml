@@ -1,0 +1,61 @@
+name: h2-appkey
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  h2:
+    runs-on: ubuntu-latest
+    steps:
+      - name: H2 app-key version differential (masked)
+        env:
+          MERGIFY_H2_KEY: ${{ secrets.MERGIFY_H2_KEY }}
+        run: |
+          python3 - <<'PY'
+          import os, json, urllib.request, urllib.error
+          KEY = os.environ["MERGIFY_H2_KEY"]
+          print(f"::add-mask::{KEY}")
+          BASE = "https://api.mergify.com/v1"
+          OWNER, REPO = "Mergify-test-a-2612", "repo-a"
+          def call(method, path, version, body=None):
+              data = json.dumps(body).encode() if body is not None else None
+              req = urllib.request.Request(BASE + path, data=data, method=method, headers={
+                  "Authorization": "Bearer " + KEY,
+                  "Content-Type": "application/json",
+                  "User-Agent": "curl/8.5.0",
+                  "Mergify-Version": version})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      raw = r.read().decode(errors="replace")
+                      return r.status, r.headers.get("Mergify-Version"), raw
+              except urllib.error.HTTPError as e:
+                  return e.code, e.headers.get("Mergify-Version"), e.read().decode(errors="replace")
+          def code_of(raw):
+              try: return json.loads(raw).get("error_code")
+              except Exception: return raw[:120]
+          s, v, raw = call("GET", "/application", "2026-12-14")
+          perms = {}
+          try: perms = json.loads(raw).get("permissions", {})
+          except Exception: pass
+          print(f"RESULT whoami status={s} served={v} permissions={perms}")
+          s, v, raw = call("GET", f"/repos/{OWNER}/{REPO}/scheduled_freeze", "2026-12-14")
+          freezes = []
+          try: freezes = json.loads(raw).get("scheduled_freezes", [])
+          except Exception: pass
+          canary = [f for f in freezes if f.get("reason") == "H2-canary"]
+          print(f"RESULT list status={s} served={v} freezes={len(freezes)} canary={len(canary)}")
+          if not canary:
+              print("RESULT stop=no-canary fix setup first"); raise SystemExit
+          fid = canary[0]["id"]
+          body = {"delete_reason": "H2 test"}
+          s, v, raw = call("POST", f"/repos/{OWNER}/{REPO}/scheduled_freeze/{fid}/delete", "2026-12-14", body)
+          print(f"RESULT control_new_route status={s} served={v} error_code={code_of(raw)}")
+          s, v, raw = call("DELETE", f"/repos/{OWNER}/{REPO}/scheduled_freeze/{fid}", "2026-11-16", body)
+          print(f"RESULT variant_old_route status={s} served={v} error_code={code_of(raw)}")
+          s, v, raw = call("GET", f"/repos/{OWNER}/{REPO}/scheduled_freeze", "2026-12-14")
+          freezes = []
+          try: freezes = json.loads(raw).get("scheduled_freezes", [])
+          except Exception: pass
+          still = [f for f in freezes if f.get("reason") == "H2-canary"]
+          print(f"RESULT verify status={s} canary_still_present={bool(still)}")
+          PY
